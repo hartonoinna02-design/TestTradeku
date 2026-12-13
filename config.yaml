@@ -1,0 +1,39 @@
+mode: paper            # paper | live  (live sengaja BELUM diimplementasikan, lihat broker.py)
+start_equity: 1000
+timeframe: 1m
+poll_seconds: 15
+
+markets:
+  # BTC/USD asli (bukan USDT) lewat Kraken. Alternatif: {symbol: "BTC/USDT", provider: ccxt, exchange: binance}
+  - {symbol: "BTC/USD", provider: ccxt, exchange: kraken}
+  # Emas: data gratis Yahoo (GC=F = futures emas, harganya mendekati spot XAU/USD).
+  # Jika punya akun OANDA: {symbol: "XAU_USD", provider: oanda}
+  - {symbol: "XAU/USD", provider: yfinance, ticker: "GC=F"}
+
+strategy:
+  min_score: 4
+  sl_atr: 1.2
+  tp_atr: 1.8
+  rsi_pullback_long: [35, 55]
+  rsi_pullback_short: [45, 65]
+
+risk:
+  risk_per_trade_pct: 0.5
+  max_daily_loss_pct: 2.0
+  max_trades_per_day: 20
+  max_consecutive_losses: 4
+  cooldown_minutes: 5
+  max_leverage: 5
+  max_bars_in_trade: 30
+  fee_rate: 0.0004          # biaya per sisi (fee/spread/slippage), sesuaikan dengan broker
+
+news:
+  use_claude: false         # true = sentimen via Claude (butuh ANTHROPIC_API_KEY)
+  claude_model: claude-sonnet-5-5
+  feeds:
+    - https://www.fxstreet.com/rss/news
+    - https://cointelegraph.com/rss
+  # Blackout sekitar rilis high-impact (waktu UTC). Isi manual dari kalender ekonomi.
+  blackout_windows:
+    - ["2026-12-16 19:00", "2026-12-16 20:30"]   # contoh: FOMC
+  blackout_minutes_before: 15

@@ -1,0 +1,7 @@
+pandas
+numpy
+requests
+pyyaml
+ccxt
+anthropic   # opsional, untuk sentimen berita via Claude
+yfinance
