@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scalper Dashboard</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#14181f;--mut:#6b7380;--bd:#e2e5ea;--up:#0f9d58;--dn:#d93025;--ac:#2563eb}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1116;--card:#171b22;--tx:#e8ebf0;--mut:#8b93a1;--bd:#262c36;--up:#34d399;--dn:#f87171;--ac:#60a5fa}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,sans-serif;padding:16px;max-width:980px;margin:auto}
+h1{font-size:20px;margin:0}h2{font-size:14px;color:var(--mut);margin:20px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.mut{color:var(--mut);font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.k{font-size:12px;color:var(--mut)}.v{font-size:22px;font-weight:650;margin-top:2px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd);white-space:nowrap}th{color:var(--mut);font-weight:500}
+.banner{background:var(--dn);color:#fff;padding:10px 12px;border-radius:10px;margin-top:12px;display:none}
+.err{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-top:12px;display:none}
+input{padding:8px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);width:min(260px,100%)}
+button{padding:8px 12px;border-radius:8px;border:0;background:var(--ac);color:#fff;cursor:pointer}
+svg{width:100%;height:auto;display:block}
+</style>
+</head>
+<body>
+<div class="top"><h1>Scalper Dashboard <span class="mut">(paper trading)</span></h1><div class="mut" id="upd">memuat…</div></div>
+<div class="banner" id="kill">KILL SWITCH AKTIF: bot tidak membuka posisi baru.</div>
+<div class="err" id="err"></div>
+<div class="grid" id="kpi"></div>
+<h2>Kurva equity</h2><div class="card"><svg id="chart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg></div>
+<h2>Posisi terbuka</h2><div class="card wrap" id="pos"></div>
+<h2>Trade terakhir</h2><div class="card wrap" id="trd"></div>
+<p class="mut">Data diambil dari repo GitHub dan diperbarui otomatis tiap 60 detik. Paper trading, bukan saran keuangan.</p>
+<script>
+const $=s=>document.querySelector(s);
+const fmt=(n,d=2)=>Number(n).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const wib=s=>new Date(s).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",hour12:false,dateStyle:"short",timeStyle:"short"});
+function repo(){
+  const q=new URLSearchParams(location.search).get("repo");
+  if(q) return q;
+  if(location.hostname.endsWith(".github.io")) return location.hostname.split(".")[0]+"/"+(location.pathname.split("/")[1]||"");
+  try{return localStorage.getItem("repo")||""}catch(e){return ""}
+}
+function ask(msg){
+  const e=$("#err");e.style.display="block";
+  e.innerHTML=`<p>${msg}</p><input id="r" placeholder="username/scalper"> <button id="go">Simpan</button>`;
+  $("#go").onclick=()=>{const v=$("#r").value.trim();try{localStorage.setItem("repo",v)}catch(x){}
+    location.search="?repo="+encodeURIComponent(v)};
+}
+async function get(R,p){
+  const r=await fetch(`https://raw.githubusercontent.com/${R}/main/${p}?t=${Date.now()}`);
+  if(!r.ok) throw new Error(p+" "+r.status);
+  return r.text();
+}
+function parseCsv(t){
+  const L=t.trim().split("\n"),h=L[0].split(",");
+  return L.slice(1).map(l=>{const c=l.split(","),o={};h.forEach((k,i)=>o[k]=c[i]);return o});
+}
+function chart(eq){
+  const s=$("#chart");
+  if(eq.length<2){s.innerHTML=`<text x="300" y="95" text-anchor="middle" fill="currentColor" opacity=".5">Belum ada trade</text>`;return}
+  const lo=Math.min(...eq),hi=Math.max(...eq),pad=(hi-lo||1)*.1,a=lo-pad,b=hi+pad;
+  const X=i=>i/(eq.length-1)*600,Y=v=>170-(v-a)/(b-a)*160;
+  const pts=eq.map((v,i)=>X(i).toFixed(1)+","+Y(v).toFixed(1)).join(" ");
+  const up=eq[eq.length-1]>=eq[0],col=up?"var(--up)":"var(--dn)";
+  s.innerHTML=`<line x1="0" x2="600" y1="${Y(eq[0])}" y2="${Y(eq[0])}" stroke="var(--mut)" stroke-dasharray="4 4" opacity=".5"/>
+  <polygon points="0,180 ${pts} 600,180" fill="${col}" opacity=".12"/>
+  <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+  <text x="6" y="14" fill="var(--mut)" font-size="11">${fmt(hi)}</text><text x="6" y="176" fill="var(--mut)" font-size="11">${fmt(lo)}</text>`;
+}
+async function load(){
+  const R=repo();
+  if(!R){ask("Masukkan nama repo GitHub Anda (format username/nama-repo). Repo harus public.");return}
+  try{
+    const st=JSON.parse(await get(R,"state.json"));
+    let tr=[];try{tr=parseCsv(await get(R,"trades.csv"))}catch(e){}
+    $("#err").style.display="none";
+    const pnl=tr.map(t=>+t.pnl),w=pnl.filter(x=>x>0).reduce((a,b)=>a+b,0),l=-pnl.filter(x=>x<=0).reduce((a,b)=>a+b,0);
+    const eq=tr.map(t=>+t.equity),start=eq.length?eq[0]-pnl[0]:st.equity,ret=st.equity/start-1;
+    const K=(k,v,c="")=>`<div class="card"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`;
+    $("#kpi").innerHTML=K("Equity",fmt(st.equity))+K("Return",(ret>=0?"+":"")+fmt(ret*100)+"%",ret>=0?"up":"dn")+
+      K("Trade",tr.length)+K("Win rate",tr.length?fmt(pnl.filter(x=>x>0).length/tr.length*100,1)+"%":"-")+
+      K("Profit factor",tr.length?(l?fmt(w/l):"∞"):"-")+K("Trade hari ini",st.risk.trades_today)+K("Loss beruntun",st.risk.consec);
+    chart(eq.length?[start,...eq]:[]);
+    const P=Object.values(st.positions);
+    $("#pos").innerHTML=P.length?`<table><tr><th>Pair</th><th>Sisi</th><th>Entry</th><th>SL</th><th>TP</th><th>Size</th><th>Bar</th></tr>`+
+      P.map(p=>`<tr><td>${p.symbol}</td><td class="${p.side=="long"?"up":"dn"}">${p.side}</td><td>${fmt(p.entry,4)}</td><td>${fmt(p.sl,4)}</td><td>${fmt(p.tp,4)}</td><td>${fmt(p.size,4)}</td><td>${p.bars}</td></tr>`).join("")+"</table>":'<span class="mut">Tidak ada posisi terbuka.</span>';
+    $("#trd").innerHTML=tr.length?`<table><tr><th>Waktu (WIB)</th><th>Pair</th><th>Sisi</th><th>Exit</th><th>Alasan</th><th>PnL</th></tr>`+
+      tr.slice(-20).reverse().map(t=>`<tr><td>${wib(t.closed)}</td><td>${t.symbol}</td><td>${t.side}</td><td>${fmt(t.exit,4)}</td><td>${t.reason}</td><td class="${+t.pnl>=0?"up":"dn"}">${(+t.pnl>=0?"+":"")+fmt(t.pnl)}</td></tr>`).join("")+"</table>":'<span class="mut">Belum ada trade.</span>';
+    $("#upd").textContent="Update bot: "+wib(st.updated)+" WIB";
+    fetch(`https://raw.githubusercontent.com/${R}/main/KILL?t=${Date.now()}`).then(r=>{$("#kill").style.display=r.ok?"block":"none"}).catch(()=>{});
+  }catch(e){ask("Gagal memuat data ("+e.message+"). Pastikan repo public dan bot sudah jalan minimal sekali. Repo: <b>"+R+"</b>")}
+}
+load();setInterval(load,60000);
+</script>
+</body>
+</html>
